@@ -1,0 +1,578 @@
+<title>Rain Splash Plot</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: field-instrument console. The 1 m² plot is the page; a narrow panel of dials sits beside it (below it on a phone). */
+:root{
+  --bg:#edf1ee; --panel:#f8faf8; --ink:#16211c; --muted:#58665f; --line:#cfd8d2;
+  --water:#1d6fb8; --splash:#c2710a; --leaf:#3d8a4a; --soil:#7a6a58; --device:#e9ecef; --scene:#dfe7e6; --select:#d0342c;
+  --s1:#257de0; --s2:#f47230; --s3:#00b894;
+  --display:"Space Grotesk",system-ui,sans-serif; --body:"Inter",system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#0f1512; --panel:#161e1a; --ink:#e6ece8; --muted:#93a19a; --line:#2a352f;
+  --water:#6fb4ee; --splash:#f0a63c; --leaf:#5fae6b; --soil:#4a4037; --device:#c9d0d6; --scene:#0a0f0d; --select:#ff6b61; --s1:#338ced; --s2:#e76624; --s3:#00a888; color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#0f1512; --panel:#161e1a; --ink:#e6ece8; --muted:#93a19a; --line:#2a352f;
+  --water:#6fb4ee; --splash:#f0a63c; --leaf:#5fae6b; --soil:#4a4037; --device:#c9d0d6; --scene:#0a0f0d; --select:#ff6b61; --s1:#338ced; --s2:#e76624; --s3:#00a888; color-scheme:dark }
+
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:14px;line-height:1.45;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px 40px}
+*{box-sizing:border-box}
+.wrap{max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px}
+h1{font-family:var(--display);font-weight:600;font-size:1.5rem;margin:0;letter-spacing:-0.01em}
+header p{margin:0;color:var(--muted)}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+@media (max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
+.stage{display:flex;flex-direction:column;gap:12px;min-width:0}
+.view{position:relative;background:var(--scene);border:1px solid var(--line);border-radius:6px;overflow:hidden;aspect-ratio:4/3;max-height:72vh;width:100%}
+@media (max-width:900px){.view{aspect-ratio:1/1}}
+.view canvas{display:block;width:100%;height:100%;touch-action:none}
+.hud{position:absolute;left:10px;top:10px;display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--ink);
+  background:color-mix(in srgb,var(--panel) 82%,transparent);padding:6px 9px;border-radius:4px;font-variant-numeric:tabular-nums;pointer-events:none}
+.hud b{font-family:var(--display);font-weight:600;font-size:15px}
+.legend{position:absolute;right:10px;top:10px;display:flex;gap:10px;font-size:12px;background:color-mix(in srgb,var(--panel) 82%,transparent);padding:6px 9px;border-radius:4px;pointer-events:none}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:baseline}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:7px 12px;cursor:pointer}
+button:hover{border-color:var(--muted)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--water);outline-offset:2px}
+button.primary{background:var(--water);border-color:var(--water);color:var(--bg);font-weight:600}
+button[aria-pressed="true"]{border-color:var(--select);box-shadow:inset 0 0 0 1px var(--select)}
+button:disabled{opacity:.55;cursor:default}
+.hint{color:var(--muted);font-size:12.5px;margin:0}
+.panel{display:flex;flex-direction:column;gap:14px;min-width:0}
+section{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+h2{font-family:var(--display);font-weight:600;font-size:.82rem;letter-spacing:.07em;text-transform:uppercase;margin:0;color:var(--muted)}
+.ctl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:baseline}
+.ctl label{font-weight:500}
+.ctl output{font-variant-numeric:tabular-nums;color:var(--muted)}
+.ctl input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--water);margin:2px 0 0}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{padding:5px 10px}
+.derived{font-size:12.5px;color:var(--muted);margin:0;font-variant-numeric:tabular-nums}
+.tablebox{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-weight:500;color:var(--muted);font-size:12.5px}
+tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--select)}
+td.sp{color:var(--splash);font-weight:600}
+td.rn{color:var(--water);font-weight:600}
+.fates{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px 16px}
+.fates div{display:flex;flex-direction:column}
+.fates span{color:var(--muted);font-size:12.5px}
+.fates b{font-family:var(--display);font-weight:600;font-size:1.05rem;font-variant-numeric:tabular-nums}
+.expgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:22px 28px}
+.expcard{display:flex;flex-direction:column;gap:6px;min-width:0}
+.expcard h3{font-family:var(--display);font-weight:600;font-size:1rem;margin:0}
+.expkey{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--ink)}
+.expkey span{display:inline-flex;align-items:center;gap:5px}
+.chart{position:relative}
+.chart svg{display:block;width:100%;height:auto;overflow:visible}
+.chart .grid{stroke:var(--line);stroke-width:1}
+.chart .axis{stroke:var(--muted);stroke-width:1}
+.chart .tick{font-size:11.5px;fill:var(--muted);font-variant-numeric:tabular-nums}
+.chart .lab{font-size:12px;fill:var(--muted)}
+.chart .curve{fill:none;stroke:var(--muted);stroke-width:1.5;stroke-dasharray:5 4}
+.chart [tabindex]{outline:none;cursor:default}
+.tip{position:absolute;width:190px;background:var(--ink);color:var(--bg);font-size:12px;line-height:1.3;padding:5px 8px;border-radius:4px;pointer-events:none;z-index:2;transform:translateY(-100%);margin-top:24px}
+td.sub{white-space:normal;text-align:left;color:var(--muted);font-size:12.5px}
+table.cmp{font-size:12.5px;width:100%} table.cmp small{display:block;color:var(--muted);font-size:11.5px} table.cmp td:nth-child(n+2){white-space:nowrap;font-variant-numeric:tabular-nums} table.cmp td,table.cmp th{white-space:normal;text-align:left;vertical-align:top}
+details summary{cursor:pointer;color:var(--muted);font-size:12.5px}
+.budget{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+.budget .track{display:flex;height:10px;border-radius:3px;overflow:hidden;gap:2px}
+.budget .track i{display:block;height:100%}
+.budget p{margin:0;max-width:75ch}
+.notes{max-width:68ch}
+.notes h2{margin-bottom:6px}
+.notes ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
+.warn{color:var(--select)}
+.stages{display:flex;flex-wrap:wrap;gap:6px}
+.stages button{display:flex;gap:8px;align-items:baseline;padding:8px 12px}
+.stages button b{font-family:var(--display);font-weight:600;color:var(--muted)}
+.stages button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink);box-shadow:none}
+.stages button[aria-pressed="true"] b{color:var(--bg)}
+.blurb{margin:0;color:var(--muted);max-width:75ch}
+td.ok{color:var(--leaf);font-weight:600} td.bad{color:var(--select);font-weight:600}
+table.val{min-width:820px}
+table.val td,table.val th{white-space:normal;vertical-align:top;text-align:left}
+table.val td:nth-child(2){min-width:15rem}
+table.val{min-width:900px}
+table.val td:nth-child(4),table.val td:nth-child(7){min-width:11rem}
+table.val td:nth-child(5){white-space:nowrap}
+.notes li b{font-weight:600}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Rain Splash Plot</h1>
+    <p>Rain-splash physics built up in stages, from one falling drop to a plot of wheat with samplers in it.</p>
+  </header>
+  <div class="stages" id="stages" role="group" aria-label="Stage"></div>
+  <p class="blurb" id="blurb"></p>
+
+  <div class="main">
+    <div class="stage">
+      <div class="view" id="view">
+        <canvas id="cv"></canvas>
+        <div class="hud"><span><b id="hudRain"></b></span><span id="hudTime">0.0 s</span><span id="hudSpeed"></span></div>
+        <div class="legend"><span><i class="dot" style="background:var(--water)"></i>drops</span><span><i class="dot" style="background:var(--splash)"></i>splash</span><span id="legMag"></span></div>
+      </div>
+      <div class="bar">
+        <button id="btnPlay" class="primary">Pause</button>
+        <button id="btnFF">Run 30 s now</button>
+        <button id="btnReset">Clear counts</button>
+        <p class="hint" id="viewHint">Drag to orbit, pinch or scroll to zoom.</p>
+      </div>
+
+      <section>
+        <h2>Measured in this run</h2>
+        <div class="budget" id="budget" hidden><div class="track"><i id="bStay" style="background:var(--water)"></i><i id="bSplash" style="background:var(--splash)"></i></div><p id="bText"></p></div>
+        <div class="fates" id="fates"></div>
+        <p class="hint" id="capNote" hidden></p>
+      </section>
+
+      <section>
+        <h2>Virtual experiments for this stage</h2>
+        <div class="bar"><button id="btnExp" class="primary">Run the experiments</button><p class="hint">Each plot is a sweep that the model runs with fixed settings, so it does not depend on the sliders. Solid lines are the model. Markers are published values; point at one for its source.</p></div>
+        <div class="expgrid" id="expGrid"></div>
+      </section>
+
+      <section id="secCatch">
+        <h2>What each sampler caught</h2>
+        <div class="tablebox">
+          <table>
+            <thead><tr><th>Sampler</th><th>Rain and drips</th><th>Splash droplets</th><th>Of which ≥ 0.2 mm</th><th>Splash volume</th><th>Splash share</th></tr></thead>
+            <tbody id="devRows"></tbody>
+          </table>
+        </div>
+        <p class="hint">Splash share is splash volume as a fraction of everything the sampler collected. Changing any setting clears the counts.</p>
+      </section>
+
+      <section>
+        <h2>Checks against published work</h2>
+        <div class="bar"><button id="btnVal">Run all checks</button><p class="hint" id="valNote">Each check runs its own short simulation with fixed settings, so the result does not depend on the sliders. Agreement means within 3% for full falling speed, 10% for other speeds, 35% for droplet counts, 20% for droplet size, 30% for the plate range and 50% for field distances. Only the independent tests count as validation: the others either set a model constant or come from a different situation.</p></div>
+        <div class="tablebox">
+          <table class="val">
+            <thead><tr><th>Stage</th><th>Check</th><th>Model</th><th>Published</th><th>Result</th><th>Kind of check</th><th>Source</th></tr></thead>
+            <tbody id="valRows"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <div class="panel">
+      <section>
+        <h2>Drops</h2>
+        <div class="chips" id="srcChips"></div>
+        <div id="rainBox">
+          <div class="chips" id="rainPresets"></div>
+          <div id="rainCtl"></div>
+          <p class="derived" id="rainDerived"></p>
+        </div>
+        <div id="dropBox">
+          <div id="dropCtl"></div>
+          <div class="chips"><button id="btnTerm" aria-pressed="true">Arrive at full falling speed</button></div>
+          <div id="dropHCtl"></div>
+          <p class="derived" id="dropDerived"></p>
+        </div>
+      </section>
+      <section id="secTilt">
+        <h2>Surface</h2>
+        <div id="tiltCtl"></div>
+      </section>
+      <section id="secCrop">
+        <h2>Wheat</h2>
+        <div class="chips" id="plantChips"></div>
+        <div id="cropCtl"></div>
+        <p class="derived" id="cropDerived"></p>
+      </section>
+      <section id="secDev">
+        <h2>Samplers</h2>
+        <div class="chips" id="devChips"></div>
+        <div id="devCtl"></div>
+        <div class="chips">
+          <button id="addCup">+ Open cup</button>
+          <button id="addRoofed">+ Roofed cup</button>
+          <button id="addRoof">+ Roof only</button>
+          <button id="addPod">+ Septi-Pod (from the STEP file)</button>
+          <button id="delDev">Remove</button>
+        </div>
+      </section>
+      <section id="secSplash">
+        <h2>Splash model</h2>
+        <p class="hint">Finish of the plate (stages 2 and 3)</p>
+        <div class="chips" id="finChips"></div>
+        <div id="filmCtl"></div>
+        <div id="splashCtl"></div>
+        <p class="hint">Finish and film are measured settings for hard plates (Stow &amp; Stainer 1977). On leaves they are a guess. At × 1.0 the two multipliers follow the published values at the foot of the page.</p>
+      </section>
+      <section>
+        <h2>Playback</h2>
+        <div id="playCtl"></div>
+        <p class="hint">Size of drops and droplets in the picture</p>
+        <div class="chips" id="magChips"></div>
+        <p class="hint">Septi-Pod drawn as</p>
+        <div class="chips" id="podChips"></div>
+      </section>
+    </div>
+  </div>
+
+  <section class="notes">
+    <h2>Equations used at each stage</h2>
+    <ul id="notesList">
+<!--NOTES-->
+    </ul>
+  </section>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+<script>window.POD_MESH=/*POD*/;window.POD_VIEW=/*PODVIEW*/;</script>
+<script id="core">
+/*CORE*/</script>
+
+<script>
+(function(){
+  const $=id=>document.getElementById(id);
+  const sim=SplashCore.createSim();
+  const STAGES=[
+    {id:'fall',name:'Falling drop',scene:'none',source:'drops',blurb:'One drop size falls through still air onto a bare floor. Nothing splashes yet: this stage only checks how fast drops fall.'},
+    {id:'flat',name:'Flat surface',scene:'plate',tilt:0,source:'drops',blurb:'Drops hit a rigid, level plate and throw splash droplets, which then fly until they land.'},
+    {id:'tilt',name:'Tilted surface',scene:'plate',tilt:30,source:'drops',blurb:'The same plate, tilted. Compare where droplets land up-slope and down-slope.'},
+    {id:'leaf',name:'One leaf',scene:'leaf',tilt:20,source:'drops',blurb:'A single narrow leaf blade replaces the plate.'},
+    {id:'wheat',name:'Wheat plants',scene:'plants',source:'rain',blurb:'Whole plants under rain: one, two, ten, or a full plot in rows with samplers among them.'}];
+  let stage=STAGES[4], stash=[];
+  sim.addDevice({x:-0.28,z:0.05,cupR:0.03,roofR:0});
+  sim.addDevice({x:0,z:0.05,cupR:0.03,roofR:0.05,gap:0.04});
+  sim.addDevice({x:0.28,z:0.05,cupR:0,roofR:0.05,gap:0});
+  sim.buildCanopy();
+  let sel=1, playing=true, speed=0.2, busy=false;
+
+  const kind=d=>d.kind==='pod'?'Septi-Pod':d.cupR>0&&d.roofR>0?'Roofed cup':d.cupR>0?'Open cup':d.roofR>0?'Roof only':'Empty stake';
+  const fmt=(v,n)=>v.toLocaleString('en-GB',{minimumFractionDigits:n,maximumFractionDigits:n});
+
+  /* ---------- controls ---------- */
+  const sliders={};
+  function slider(parent,o){
+    const box=document.createElement('div'); box.className='ctl';
+    const lab=document.createElement('label'); lab.htmlFor=o.id; lab.textContent=o.label;
+    const out=document.createElement('output'); out.htmlFor=o.id;
+    const inp=document.createElement('input'); inp.type='range'; inp.id=o.id; inp.min=o.min; inp.max=o.max; inp.step=o.step; inp.value=o.get();
+    const show=()=>{out.textContent=o.fmt(+inp.value);};
+    inp.addEventListener('input',()=>{o.set(+inp.value);show();}); show();
+    box.append(lab,out,inp); parent.append(box);
+    sliders[o.id]={box,sync(){inp.value=o.get();show();}};
+  }
+  function chips(parent,items,isOn,pick){ const draw=()=>{parent.textContent=''; items.forEach(it=>{const b=document.createElement('button'); b.textContent=it[0]; b.setAttribute('aria-pressed',isOn(it[1])); b.addEventListener('click',()=>{pick(it[1]);draw();}); parent.append(b);});}; draw(); return draw; }
+  function changed(what){
+    if(what==='rain')sim.buildDSD();
+    if(what==='canopy'){sim.buildCanopy();buildLeaves();buildDevices();}
+    if(what==='devices'){sim.applyDevices();buildLeaves();buildDevices();}
+    sim.reset(); derived(); renderStats(true);
+  }
+  const P=sim.P;
+  const drawSrc=chips($('srcChips'),[['Natural rain','rain'],['One drop size','drops']],v=>P.source===v,v=>{P.source=v;showBoxes();changed();});
+  slider($('rainCtl'),{id:'sRain',label:'Intensity',min:1,max:100,step:1,get:()=>P.rain,set:v=>{P.rain=v;changed('rain');},fmt:v=>v+' mm/h'});
+  slider($('rainCtl'),{id:'sWind',label:'Wind',min:0,max:8,step:0.5,get:()=>P.wind,set:v=>{P.wind=v;changed();},fmt:v=>fmt(v,1)+' m/s'});
+  [['Drizzle',2],['Moderate',10],['Heavy',30],['Downpour',80]].forEach(([n,v])=>{const b=document.createElement('button');b.textContent=n+' '+v;b.addEventListener('click',()=>{P.rain=v;sliders.sRain.sync();changed('rain');});$('rainPresets').append(b);});
+  slider($('dropCtl'),{id:'sDD',label:'Drop diameter',min:0.5,max:6,step:0.1,get:()=>P.dropD,set:v=>{P.dropD=v;changed();},fmt:v=>fmt(v,1)+' mm'});
+  slider($('dropCtl'),{id:'sDR',label:'Drops released',min:1,max:100,step:1,get:()=>P.dropRate,set:v=>{P.dropRate=v;changed();},fmt:v=>v+' per second'});
+  slider($('dropCtl'),{id:'sDS',label:'Scatter around the target',min:0,max:10,step:0.5,get:()=>P.dropSpread*100,set:v=>{P.dropSpread=v/100;changed();},fmt:v=>'± '+fmt(v,1)+' cm'});
+  slider($('dropHCtl'),{id:'sDH',label:'Release height',min:0.05,max:3,step:0.05,get:()=>P.dropH,set:v=>{P.dropH=v;changed();},fmt:v=>fmt(v,2)+' m'});
+  $('btnTerm').addEventListener('click',()=>{P.dropTerm=!P.dropTerm;showBoxes();changed();});
+  slider($('tiltCtl'),{id:'sTilt',label:'Tilt from level',min:0,max:75,step:1,get:()=>P.tilt,set:v=>{P.tilt=v;changed('canopy');},fmt:v=>v+'°'});
+  const drawPlants=chips($('plantChips'),[['1 plant',1],['2 plants',2],['10 plants',10],['Whole plot',0]],v=>P.nPlants===v,v=>{P.nPlants=v;changed('canopy');});
+  slider($('cropCtl'),{id:'sH',label:'Growth stage',min:3,max:7,step:1,get:()=>P.leaves,set:v=>{P.leaves=v;changed('canopy');},fmt:v=>v+' leaves on the main stem'});
+  slider($('cropCtl'),{id:'sDen',label:'Plant density',min:60,max:300,step:6,get:()=>P.density,set:v=>{P.density=v;changed('canopy');},fmt:v=>v+' plants per m²'});
+  chips($('finChips'),[['Smooth',0],['Medium-rough',1],['Rough',2]],v=>P.finish===v,v=>{P.finish=v;changed();});
+  slider($('filmCtl'),{id:'sFilm',label:'Water film on the surface',min:0,max:1,step:0.01,get:()=>P.film,set:v=>{P.film=v;changed();},fmt:v=>v?fmt(v,2)+' mm':'dry'});
+  slider($('splashCtl'),{id:'sSN',label:'Droplets per impact',min:0.1,max:3,step:0.1,get:()=>P.splashN,set:v=>{P.splashN=v;changed();},fmt:v=>'× '+fmt(v,1)});
+  slider($('splashCtl'),{id:'sSV',label:'Launch speed',min:0.4,max:2,step:0.1,get:()=>P.splashV,set:v=>{P.splashV=v;changed();},fmt:v=>'× '+fmt(v,1)});
+  slider($('playCtl'),{id:'sSpeed',label:'Speed',min:0.05,max:1,step:0.05,get:()=>speed,set:v=>{speed=v;hud();},fmt:v=>v>=1?'real time':'1/'+Math.round(1/v)+' speed'});
+  const D=()=>sim.devices[sel];
+  const dset=(k,s)=>v=>{if(D()){D()[k]=v*s;changed('devices');devChips();}};
+  const dget=(k,s)=>()=>D()?Math.round(D()[k]/s*10)/10:0;
+  slider($('devCtl'),{id:'dX',label:'Position across',min:-45,max:45,step:1,get:dget('x',0.01),set:dset('x',0.01),fmt:v=>v+' cm'});
+  slider($('devCtl'),{id:'dZ',label:'Position along',min:-45,max:45,step:1,get:dget('z',0.01),set:dset('z',0.01),fmt:v=>v+' cm'});
+  slider($('devCtl'),{id:'dH',label:'Rim height above soil',min:2,max:45,step:1,get:dget('h',0.01),set:dset('h',0.01),fmt:v=>v+' cm'});
+  slider($('devCtl'),{id:'dCup',label:'Cup diameter',min:0,max:16,step:1,get:dget('cupR',0.005),set:dset('cupR',0.005),fmt:v=>v?v+' cm':'no cup'});
+  slider($('devCtl'),{id:'dRoof',label:'Roof or cover diameter',min:0,max:36,step:1,get:dget('roofR',0.005),set:dset('roofR',0.005),fmt:v=>v?v+' cm':'no roof'});
+  slider($('devCtl'),{id:'dGap',label:'Roof height above rim',min:0,max:15,step:0.5,get:dget('gap',0.01),set:dset('gap',0.01),fmt:v=>fmt(v,1)+' cm'});
+  slider($('devCtl'),{id:'dStick',label:'Splash droplets that stick on contact',min:10,max:100,step:5,get:()=>D()?Math.round(D().stick*100):100,set:v=>{if(D()){D().stick=v/100;changed();}},fmt:v=>v+' %'});
+  slider($('devCtl'),{id:'dYaw',label:'Direction the opening faces',min:0,max:345,step:15,get:()=>D()?(D().yaw||0):0,set:v=>{if(D()){D().yaw=v;changed('devices');}},fmt:v=>v+'°'});
+  const DEVS=['dX','dZ','dH','dCup','dRoof','dGap','dStick','dYaw'];
+  function devChips(){
+    const c=$('devChips'); c.textContent='';
+    sim.devices.forEach((d,i)=>{const b=document.createElement('button'); b.textContent=(i+1)+' · '+kind(d); b.setAttribute('aria-pressed',i===sel); b.addEventListener('click',()=>select(i)); c.append(b);});
+    $('delDev').disabled=!sim.devices.length;
+  }
+  function select(i){ sel=i; devChips(); DEVS.forEach(k=>sliders[k].sync()); const pod=D()&&D().kind==='pod'; sliders.dCup.box.hidden=!!pod; sliders.dYaw.box.hidden=!pod; buildDevices(); renderStats(true); }
+  function add(o){ if(sim.devices.length>=6)return; sim.addDevice(Object.assign({x:(Math.random()-.5)*0.6,z:(Math.random()-.5)*0.6},o)); sel=sim.devices.length-1; changed('devices'); select(sel); }
+  $('addCup').addEventListener('click',()=>add({cupR:0.03,roofR:0}));
+  $('addRoofed').addEventListener('click',()=>add({cupR:0.03,roofR:0.05,gap:0.04}));
+  $('addRoof').addEventListener('click',()=>add({cupR:0,roofR:0.05,gap:0}));
+  $('addPod').addEventListener('click',()=>add({kind:'pod',cupR:0,roofR:0,h:0.05,yaw:0}));
+  $('delDev').addEventListener('click',()=>{ if(!sim.devices.length)return; sim.devices.splice(sel,1); sel=Math.max(0,Math.min(sel,sim.devices.length-1)); changed('devices'); select(sel); });
+  $('btnPlay').addEventListener('click',()=>{playing=!playing;$('btnPlay').textContent=playing?'Pause':'Play';});
+  $('btnReset').addEventListener('click',()=>{sim.resetStats();renderStats(true);});
+  $('btnFF').addEventListener('click',()=>{
+    if(busy)return; busy=true; const btn=$('btnFF'), total=7500; let done=0; btn.disabled=true;
+    (function chunk(){ const t0=performance.now(); while(done<total&&performance.now()-t0<40){sim.step(0.004);done++;}
+      btn.textContent='Running… '+Math.round(done/total*100)+'%'; renderStats(true);
+      if(done<total)setTimeout(chunk,0); else{busy=false;btn.disabled=false;btn.textContent='Run 30 s now';} })();
+  });
+
+  /* ---------- stages ---------- */
+  function showBoxes(){
+    const w=stage.id==='wheat';
+    $('rainBox').hidden=P.source!=='rain'; $('dropBox').hidden=P.source!=='drops';
+    $('btnTerm').setAttribute('aria-pressed',P.dropTerm); $('dropHCtl').hidden=P.dropTerm;
+    $('secTilt').hidden=!(stage.id==='tilt'||stage.id==='leaf'); $('secCrop').hidden=!w; $('secDev').hidden=!w; $('secCatch').hidden=!w;
+    $('secSplash').hidden=stage.id==='fall';
+    $('viewHint').textContent='Drag to orbit, pinch or scroll to zoom.'+(w?' Tap the soil to move the selected sampler.':'');
+    drawSrc();
+  }
+  function setStage(s){
+    if(stage.id==='wheat'&&s.id!=='wheat')stash=sim.devices.splice(0);
+    if(s.id==='wheat'&&stage.id!=='wheat'){sim.devices.push(...stash);stash=[];}
+    stage=s; P.scene=s.scene; P.source=s.source; if(s.tilt!==undefined)P.tilt=s.tilt;
+    if(s.id==='fall'){P.dropTerm=false;P.dropH=1;} else if(s.id!=='wheat'){P.dropTerm=true;}
+    P.dropSpread=s.id==='leaf'?0.004:0.01;
+    $('blurb').textContent=s.blurb; drawStages(); drawExps(); showBoxes(); Object.keys(sliders).forEach(k=>sliders[k].sync());
+    sim.buildDSD(); changed('canopy'); devChips(); frameCamera();
+  }
+  function drawStages(){ const c=$('stages'); c.textContent=''; STAGES.forEach((s,i)=>{const b=document.createElement('button'),n=document.createElement('b'); n.textContent=i+1; b.append(n,document.createTextNode(s.name)); b.setAttribute('aria-pressed',s===stage); b.addEventListener('click',()=>setStage(s)); c.append(b);}); }
+
+  function derived(){
+    $('rainDerived').textContent='About '+fmt(sim.dsd.rate,0)+' drops per second on the plot. Half the water arrives in drops larger than '+fmt(sim.dsd.d50,1)+' mm, falling at '+fmt(sim.vTerm(sim.dsd.d50),1)+' m/s.';
+    const vt=sim.vTerm(P.dropD), ve=P.dropTerm?vt:vt*Math.sqrt(1-Math.exp(-2*9.81*P.dropH/vt/vt));
+    $('dropDerived').textContent='Full falling speed for this size is '+fmt(vt,2)+' m/s.'+(P.dropTerm?'':' With no air drag it would arrive at '+fmt(Math.sqrt(2*9.81*P.dropH),2)+' m/s.');
+    $('cropDerived').textContent=sim.patches.length?'Leaf area index '+fmt(sim.lai,2)+' over the 1 m² plot, tallest leaf '+fmt(sim.canopyTop*100,0)+' cm.':'';
+    hud();
+  }
+  function hud(){ $('hudRain').textContent=(STAGES.indexOf(stage)+1)+' · '+stage.name+(P.source==='rain'?' · '+P.rain+' mm/h':' · '+fmt(P.dropD,1)+' mm drops'); $('hudSpeed').textContent=speed>=1?'real time':'slowed to 1/'+Math.round(1/speed); }
+  function pctile(h,wid,q){ let tot=0; for(let i=0;i<h.length;i++)tot+=h[i]; if(!tot)return null; let c=0; for(let i=0;i<h.length;i++){ if(c+h[i]>=q*tot)return (i+(q*tot-c)/h[i])*wid; c+=h[i]; } return h.length*wid; }
+
+  let lastStats=0;
+  function renderStats(force){
+    const now=performance.now(); if(!force&&now-lastStats<300)return; lastStats=now;
+    const s=sim.st, cm=v=>v===null?'–':fmt(v*100,1)+' cm';
+    $('hudTime').textContent=fmt(s.t,1)+' s';
+    const pc=(a,b)=>b>0?fmt(100*a/b,1)+' %':'–';
+    const items=[];
+    if(P.source==='rain'){ items.push(['Rain delivered',fmt(s.rainVol/1e6,3)+' mm'],['Target for this duration',fmt(P.rain*s.t/3600,3)+' mm']); }
+    else { const vt=sim.vTerm(P.dropD), ve=P.dropTerm?vt:vt*Math.sqrt(1-Math.exp(-2*9.81*P.dropH/vt/vt));
+      items.push(['Drops landed',fmt(s.impN,0)],['Mean arrival speed',s.impN?fmt(s.impV/s.impN,2)+' m/s':'–'],['Full falling speed',fmt(vt,2)+' m/s']); }
+    if(stage.id!=='fall'){
+      const hit=s.rainLeaf+s.dripLeaf;
+      if(stage.id==='wheat')items.push(['Rain landing on leaves',pc(s.rainLeaf,s.rainGround+s.rainLeaf+s.rainDev)],['Leaf water running down stems',pc(s.stemflow,hit)],['Drips from leaf tips',fmt(s.leafDrips,0)],['Rain thrown back as splash',pc(s.spVol,s.rainVol)]);
+      else items.push(['Droplets per impact',s.splImp?fmt(s.spN/s.splImp,1):'–'],['Share of drop volume thrown',pc(s.spVol,hit)]);
+      items.push(['Splash droplets thrown',fmt(s.spN,0)],['Mean droplet diameter',s.spN?fmt(s.spD/s.spN,3)+' mm':'–'],
+        ['Travel: half the droplets land within',cm(pctile(s.hDist,0.02,0.5))],['Travel: 9 in 10 droplets within',cm(pctile(s.hDist,0.02,0.9))],['Travel: half the splash volume within',cm(pctile(s.hDistV,0.02,0.5))],['Rise: half stay below',cm(pctile(s.hRise,0.01,0.5))],['Rise: 9 in 10 below',cm(pctile(s.hRise,0.01,0.9))]);
+      if(stage.id==='wheat'){ const ended=s.spGround+s.spLeaf+s.spCaught+s.spDevLost; items.push(['Droplets ending on soil',pc(s.spGround,ended)],['Droplets ending on leaves',pc(s.spLeaf,ended)],['Droplets caught by samplers',pc(s.spCaught,ended)]); }
+    }
+    const bud=$('budget'), arr=stage.id==='wheat'?s.rainVol:(s.rainLeaf+s.dripLeaf); bud.hidden=stage.id==='fall'||!(arr>0);
+    if(!bud.hidden){ const p=Math.min(1,s.spVol/arr); $('bSplash').style.width=Math.max(0.5,100*p)+'%'; $('bStay').style.width=(100-Math.max(0.5,100*p))+'%';
+      let t='Of the water that has '+(stage.id==='wheat'?'fallen on the plot':'hit the surface')+', '+fmt(100*(1-p),1)+' % stayed or ran off (blue) and '+fmt(100*p,1)+' % left as splash droplets (orange).';
+      if(P.source==='drops'&&s.spN>0){ const dv=Math.PI/6*Math.pow(P.dropD,3), sv=s.spVol/s.spN; t+=' One '+fmt(P.dropD,1)+' mm drop holds '+fmt(dv,1)+' mm³ of water. The average splash droplet holds '+sv.toFixed(4)+' mm³, so it takes about '+fmt(dv/sv,0)+' of them to make one drop.'; }
+      $('bText').textContent=t; }
+    const f=$('fates'); f.textContent=''; items.forEach(([k,v])=>{const d=document.createElement('div'),a=document.createElement('span'),b=document.createElement('b');a.textContent=k;b.textContent=v;d.append(a,b);f.append(d);});
+    const cn=$('capNote'); cn.hidden=!s.dropped; if(s.dropped){cn.className='hint warn';cn.textContent=fmt(s.dropped,0)+' droplets were skipped because the particle limit was reached. Lower the intensity or the droplets-per-impact setting for exact counts.';}
+    if(stage.id!=='wheat')return;
+    const rows=$('devRows'); rows.textContent='';
+    sim.devices.forEach((d,i)=>{ const q=d.st, spV=q.spCupVol+q.spRoofVol, spN=q.spCupN+q.spRoofN, wet=q.rainCol+q.dripCol, tot=spV+wet;
+      const tr=document.createElement('tr'); if(i===sel)tr.className='sel';
+      [[(i+1)+' · '+kind(d),''],[fmt(wet/1000,2)+' mL','rn'],[fmt(spN,0),'sp'],[fmt(q.spBigN,0),'sp'],[fmt(spV,1)+' µL','sp'],[tot>0?fmt(100*spV/tot,1)+' %':'–','']]
+        .forEach(([t,c])=>{const td=document.createElement('td');td.textContent=t;if(c)td.className=c;tr.append(td);}); rows.append(tr);
+      if(d.kind==='pod'){ const r2=document.createElement('tr'),td=document.createElement('td'); td.colSpan=6; td.className='sub'; td.textContent='Where the splash droplets landed on the Septi-Pod: funnel bowl '+fmt(q.podN[1],0)+', strings '+fmt(q.podN[2],0)+', through the slot onto the slide mount '+fmt(q.podN[3],0)+'. Droplets that hit the outer shell and were lost: '+fmt(q.spLostN,0)+'.'; r2.append(td); rows.append(r2); } });
+    if(!sim.devices.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=6;td.textContent='No samplers on the plot. Add one from the Samplers panel.';tr.append(td);rows.append(tr);}
+  }
+
+  /* ---------- checks against published work ---------- */
+  function valRow(c,res){ const tr=document.createElement('tr');
+    const cells=[[c.stage,''],[c.name,''],[res?res.model:'…',''],[c.published,''],[res?(res.pass===null?'compare only':res.pass?'agrees':'differs'):'not run',res&&res.pass!==null?(res.pass?'ok':'bad'):''],[{set:'used to set the model',test:'independent test',ref:'different situation'}[c.role],''],[c.source,'']];
+    cells.forEach(([t,k])=>{const td=document.createElement('td');td.textContent=t;if(k)td.className=k;tr.append(td);}); return tr; }
+  function drawVal(results){ const b=$('valRows'); b.textContent=''; SplashCore.checks.forEach((c,i)=>b.append(valRow(c,results[i]))); }
+  const valRes=[]; drawVal(valRes);
+  $('btnVal').addEventListener('click',()=>{ if(busy)return; busy=true; const btn=$('btnVal'); btn.disabled=true; let i=0;
+    (function next(){ if(i>=SplashCore.checks.length){busy=false;btn.disabled=false;btn.textContent='Run all checks';return;}
+      btn.textContent='Checking '+(i+1)+' of '+SplashCore.checks.length+'…';
+      setTimeout(()=>{ try{valRes[i]=SplashCore.checks[i].run();}catch(e){valRes[i]={model:'failed to run',pass:false};} drawVal(valRes); i++; next(); },20); })(); });
+
+  /* ---------- virtual experiments ---------- */
+  const expRes=new Map();
+  const SVGNS='http://www.w3.org/2000/svg';
+  const el=(n,a,t)=>{const e=document.createElementNS(SVGNS,n);for(const k in a)e.setAttribute(k,a[k]);if(t!==undefined)e.textContent=t;return e;};
+  const h=(n,c,t)=>{const e=document.createElement(n);if(c)e.className=c;if(t!==undefined)e.textContent=t;return e;};
+  const num=v=>{const a=Math.abs(v);return fmt(v,a>=100?0:a>=10?1:2);};
+  const ROLE={test:'independent measurement',set:'measurement used to set the model',ref:'different situation, comparison only'};
+  function ticks(lo,hi,n){ const raw=(hi-lo)/n, p=Math.pow(10,Math.floor(Math.log10(raw))), m=raw/p, st=(m<1.5?1:m<3.5?2:m<7.5?5:10)*p, out=[]; for(let v=Math.ceil(lo/st-1e-9)*st;v<=hi+1e-9;v+=st)out.push(+v.toFixed(6)); return out; }
+  function interp(pts,x){ if(!pts||pts.length<2)return null; const p=pts.slice().sort((a,b)=>a[0]-b[0]); if(x<p[0][0]-1e-9||x>p[p.length-1][0]+1e-9)return null;
+    for(let i=1;i<p.length;i++)if(x<=p[i][0]+1e-9){const t=(x-p[i-1][0])/((p[i][0]-p[i-1][0])||1);return p[i-1][1]+t*(p[i][1]-p[i-1][1]);} return null; }
+  function marker(g,role,cx,cy,col){
+    if(role==='ref')g.append(el('rect',{x:cx-5,y:cy-5,width:10,height:10,fill:'var(--panel)',stroke:col,'stroke-width':2,transform:'rotate(45 '+cx+' '+cy+')'}));
+    else if(role==='set')g.append(el('circle',{cx,cy,r:5,fill:'var(--panel)',stroke:col,'stroke-width':2}));
+    else g.append(el('circle',{cx,cy,r:5.5,fill:col,stroke:'var(--panel)','stroke-width':2})); }
+  function swatch(kind,col,role){ const s=el('svg',{width:26,height:12,viewBox:'0 0 26 12','aria-hidden':'true'});
+    if(kind==='line')s.append(el('line',{x1:1,y1:6,x2:25,y2:6,stroke:col,'stroke-width':2}));
+    else if(kind==='dash')s.append(el('line',{x1:1,y1:6,x2:25,y2:6,stroke:'var(--muted)','stroke-width':1.5,'stroke-dasharray':'5 4'}));
+    else marker(s,role,13,6,'var(--ink)'); return s; }
+  function expCard(e){
+    const res=expRes.get(e)||null, card=h('div','expcard'), col=i=>i>=0?'var(--s'+(i+1)+')':'var(--ink)';
+    card.append(h('h3','',e.title),h('p','hint',e.about));
+    const key=h('div','expkey'); const addKey=(sw,t)=>{const k=h('span');k.append(sw,document.createTextNode(t));key.append(k);};
+    e.series.forEach((s,i)=>addKey(swatch('line',col(i)),s.label+(e.series.length===1&&!/odel/.test(s.label)?' (model)':'')));
+    (e.curves||[]).forEach(c=>addKey(swatch('dash'),c.label));
+    const roles=[...new Set((e.points||[]).concat(e.bands||[]).map(p=>p.role))]; roles.forEach(r=>addKey(swatch('mark','',r),ROLE[r][0].toUpperCase()+ROLE[r].slice(1)));
+    card.append(key);
+    const W=520,H=320,L=56,Rm=16,T=12,B=46, pub=(e.points||[]), bands=(e.bands||[]);
+    let xs=[],ys=[]; pub.forEach(p=>{xs.push(p.x);ys.push(p.y);}); bands.forEach(b=>{xs.push(b.x);ys.push(b.y0,b.y1);});
+    if(res)res.forEach(pts=>pts.forEach(p=>{xs.push(p[0]);ys.push(p[1]);}));
+    else e.series.forEach(s=>{}); 
+    if(!xs.length||!res)(e.curves||[]).forEach(c=>c.pts.forEach(p=>{xs.push(p[0]);ys.push(p[1]);}));
+    let x0=Math.min(0,...xs), x1=Math.max(...xs);
+    (e.curves||[]).forEach(c=>c.pts.forEach(p=>{if(p[0]<=x1+1e-9)ys.push(p[1]);}));
+    let y0=e.yMin!==undefined?e.yMin:(Math.min(...ys)>6?6:Math.min(0,...ys)), y1=e.yMax!==undefined?e.yMax:Math.max(...ys)*1.06;
+    const log=!!e.yLog; if(log){ const pos=ys.filter(v=>v>0); y0=Math.pow(10,Math.floor(Math.log10(Math.min(...pos)))); y1=Math.pow(10,Math.ceil(Math.log10(Math.max(...pos)))); }
+    const xt=ticks(x0,x1,6); x1=Math.max(x1,xt[xt.length-1]); const yt=log?(()=>{const o=[];for(let v=y0;v<=y1*1.001;v*=10){o.push(v);if(v*3<=y1)o.push(v*3);}return o;})():ticks(y0,y1,5); if(!log)y1=Math.max(y1,yt[yt.length-1]);
+    const X=v=>L+(v-x0)/(x1-x0)*(W-L-Rm), Y=v=>log?(H-B-(Math.log10(Math.max(v,y0))-Math.log10(y0))/(Math.log10(y1)-Math.log10(y0))*(H-B-T)):(H-B-(v-y0)/(y1-y0)*(H-B-T));
+    const svg=el('svg',{viewBox:'0 0 '+W+' '+H,role:'img','aria-label':e.title+'. '+e.y+' against '+e.x+'.'});
+    yt.forEach(v=>{svg.append(el('line',{x1:L,x2:W-Rm,y1:Y(v),y2:Y(v),class:'grid'}),el('text',{x:L-8,y:Y(v)+4,'text-anchor':'end',class:'tick'},num(v).replace(/\.0+$/,'').replace(/(\.\d*[1-9])0+$/,'$1')));});
+    xt.forEach(v=>{svg.append(el('text',{x:X(v),y:H-B+16,'text-anchor':'middle',class:'tick'},String(v)));});
+    svg.append(el('line',{x1:L,x2:W-Rm,y1:H-B,y2:H-B,class:'axis'}),el('text',{x:(L+W-Rm)/2,y:H-8,'text-anchor':'middle',class:'lab'},e.x));
+    const yl=el('text',{x:14,y:(T+H-B)/2,'text-anchor':'middle',class:'lab',transform:'rotate(-90 14 '+(T+H-B)/2+')'},e.y.length>44?e.y.replace(/ \(.*\)$/,''):e.y); svg.append(yl);
+    const tip=h('div','tip'); tip.hidden=true; const box=h('div','chart'); 
+    const hot=(node,text)=>{ node.setAttribute('tabindex','0'); const show=ev=>{tip.textContent=text;tip.hidden=false;const r=box.getBoundingClientRect(),b=node.getBoundingClientRect();let lx=b.left+b.width/2-r.left;tip.style.left=Math.max(4,Math.min(r.width-190,lx-90))+'px';tip.style.top=Math.max(0,b.top-r.top-34)+'px';};
+      node.addEventListener('pointerenter',show);node.addEventListener('focus',show);node.addEventListener('pointerleave',()=>{tip.hidden=true;});node.addEventListener('blur',()=>{tip.hidden=true;}); };
+    const path=(pts)=>pts.filter(p=>!log||p[1]>0).map((p,i)=>(i?'L':'M')+X(p[0]).toFixed(1)+' '+Y(p[1]).toFixed(1)).join(' ');
+    (e.curves||[]).forEach(c=>svg.append(el('path',{d:path(c.pts.filter(p=>p[0]<=x1+1e-9&&p[1]<=y1*1.001)),class:'curve'})));
+    if(res)res.forEach((pts,i)=>{ if(!pts.length)return; svg.append(el('path',{d:path(pts),fill:'none',stroke:col(i),'stroke-width':2,'stroke-linejoin':'round'}));
+      const few=pts.length<=12; pts.forEach((p,k)=>{ if(log&&p[1]<=0)return; if(!few&&k%5)return; if(few)svg.append(el('circle',{cx:X(p[0]),cy:Y(p[1]),r:3,fill:col(i)}));
+        const t=el('circle',{cx:X(p[0]),cy:Y(p[1]),r:10,fill:'transparent'}); hot(t,'Model, '+e.series[i].label.replace(/^Model,? ?/,'')+': '+num(p[1])+' at '+num(p[0])); svg.append(t); }); });
+    bands.forEach(b=>{ const cx=X(b.x), g=el('g',{}); g.append(el('line',{x1:cx,x2:cx,y1:Y(b.y0),y2:Y(b.y1),stroke:col(b.s),'stroke-width':2}),el('line',{x1:cx-6,x2:cx+6,y1:Y(b.y0),y2:Y(b.y0),stroke:col(b.s),'stroke-width':2}),el('line',{x1:cx-6,x2:cx+6,y1:Y(b.y1),y2:Y(b.y1),stroke:col(b.s),'stroke-width':2}));
+      marker(g,b.role,cx,Y((b.y0+b.y1)/2),col(b.s)); const t=el('rect',{x:cx-11,y:Y(b.y1)-4,width:22,height:Y(b.y0)-Y(b.y1)+8,fill:'transparent'}); g.append(t); hot(t,b.label+': '+num(b.y0)+' to '+num(b.y1)+' at '+num(b.x)); svg.append(g); });
+    pub.forEach(p=>{ const g=el('g',{}); marker(g,p.role,X(p.x),Y(p.y),col(p.s)); const t=el('circle',{cx:X(p.x),cy:Y(p.y),r:11,fill:'transparent'}); g.append(t); hot(t,p.label+': '+num(p.y)+' at '+num(p.x)); svg.append(g); });
+    if(!res)svg.append(el('text',{x:(L+W-Rm)/2,y:T+18,'text-anchor':'middle',class:'lab'},'Model not run yet'));
+    box.append(svg,tip); card.append(box);
+    /* comparison table */
+    const rows=[]; pub.forEach(p=>{ const m=res?(p.s>=0?interp(res[p.s],p.x):(p.m!==undefined?p.m:null)):null; rows.push([p.label+(e.series.length>1&&p.s>=0?' ('+e.series[p.s].label+')':''),ROLE[p.role],num(p.x),num(p.y),m===null?'–':num(m),m===null?'–':(m>=p.y?'+':'−')+fmt(Math.abs(100*(m-p.y)/p.y),0)+' %']); });
+    bands.forEach(b=>{ const m=res?interp(res[Math.max(0,b.s)],b.x):null; rows.push([b.label,num(b.x),num(b.y0)+' to '+num(b.y1),m===null?'–':num(m),m===null?'–':(m>=b.y0&&m<=b.y1?'inside the range':m<b.y0?'below the range':'above the range')]); rows[rows.length-1].splice(1,0,ROLE[b.role]); });
+    (e.curves||[]).forEach(c=>{ if(!res)return; e.series.forEach((s,i)=>{ let worst=0,n=0; res[i].forEach(p=>{const r=interp(c.pts,p[0]); if(r!==null&&r>0){worst=Math.max(worst,Math.abs(p[1]-r)/r);n++;}}); if(n&&e.stage!=='fall')rows.push([c.label+(e.series.length>1?' ('+s.label+')':''),'formula, not a measurement','all','dashed line','solid line','largest gap '+fmt(100*worst,0)+' %']); }); });
+    if(rows.length){ const tb=h('table','cmp'), th=h('thead'), tr=h('tr'); ['Published value','At','Published','Model','Difference'].forEach(t=>tr.append(h('th','',t))); th.append(tr); const bd=h('tbody');
+      rows.forEach(r=>{const t=h('tr'), c0=h('td','',r[0]); c0.append(h('small','',r[1])); t.append(c0); r.slice(2).forEach(c=>t.append(h('td','',c))); bd.append(t);}); tb.append(th,bd); const wrap=h('div','tablebox'); wrap.append(tb);
+      if(rows.length>8){ let w=0; rows.forEach(r=>{const m=/([\d.]+) %$/.exec(r[5]||''); if(m)w=Math.max(w,+m[1]);}); const d=h('details'); d.append(h('summary','','Show all '+rows.length+' comparisons'),wrap); if(res)card.append(h('p','hint','Largest difference across the '+rows.length+' published points: '+fmt(w,0)+' %.')); card.append(d); } else card.append(wrap); }
+    else card.append(h('p','hint','No published values to compare against yet.'));
+    if(res){ const d=h('details'), tb=h('table','cmp'), bd=h('tbody'); d.append(h('summary','','Show the model numbers'));
+      res.forEach((pts,i)=>pts.forEach((p,k)=>{ if(pts.length>12&&k%5)return; const t=h('tr'); [e.series[i].label,num(p[0]),num(p[1])].forEach(c=>t.append(h('td','',c))); bd.append(t); })); const th=h('thead'),tr=h('tr'); ['Series',e.x,e.y].forEach(t=>tr.append(h('th','',t))); th.append(tr); tb.append(th,bd); const wrap=h('div','tablebox'); wrap.append(tb); d.append(wrap); card.append(d); }
+    return card;
+  }
+  function drawExps(){ const g=$('expGrid'); g.textContent=''; SplashCore.experiments.filter(e=>e.stage===stage.id).forEach(e=>g.append(expCard(e))); }
+  $('btnExp').addEventListener('click',()=>{ if(busy)return; const list=SplashCore.experiments.filter(e=>e.stage===stage.id), jobs=[];
+    list.forEach(e=>{ const r=e.series.map(()=>[]); expRes.set(e,r); (e.points||[]).forEach(p=>{ if(p.mrun)jobs.push(()=>{try{p.m=p.mrun();}catch(err){}}); }); e.series.forEach((s,i)=>s.jobs.forEach(j=>jobs.push(()=>{ try{j().forEach(p=>r[i].push(p));}catch(err){} }))); });
+    busy=true; const btn=$('btnExp'); btn.disabled=true; let i=0;
+    (function next(){ if(i>=jobs.length){busy=false;btn.disabled=false;btn.textContent='Run the experiments again';drawExps();return;}
+      btn.textContent='Running '+Math.round(100*i/jobs.length)+'%…'; setTimeout(()=>{ jobs[i++](); if(i%4===0)drawExps(); next(); },10); })(); });
+
+  /* ---------- 3D scene ---------- */
+  const cv=$('cv'), view=$('view');
+  let renderer=null;
+  if(window.THREE){ try{renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true});}catch(e){renderer=null;} }
+  if(!renderer){ const m=document.createElement('p'); m.className='hint'; m.style.padding='16px'; m.textContent='The 3D view could not start in this browser. The measurements still work: use "Run 30 s now".'; view.append(m); cv.hidden=true; }
+  let scene,camera,controls,leafMesh,devGroup,rainGeo,splashGeo,dropGeo,mats={};
+  const uScale={value:700}, uMag={value:10};
+  let podDetail=true; chips($('podChips'),[['Detailed shape',true],['Shape the physics uses',false]],v=>podDetail===v,v=>{podDetail=v;buildDevices();});
+  const drawMag=chips($('magChips'),[['Life size',1],['× 5',5],['× 10',10],['× 20',20]],v=>uMag.value===v,v=>{uMag.value=v;$('legMag').textContent=magText();});
+  function magText(){ return uMag.value===1?'drawn life size':'drawn at '+uMag.value+' times life size'; }
+  $('legMag').textContent=magText();
+  function ballMat(){ return new THREE.ShaderMaterial({uniforms:{color:{value:new THREE.Color()},scale:uScale,mag:uMag},
+    vertexShader:'attribute float size; uniform float scale; uniform float mag; void main(){ vec4 mv=modelViewMatrix*vec4(position,1.0); gl_Position=projectionMatrix*mv; gl_PointSize=max(1.5,mag*size*scale/-mv.z); }',
+    fragmentShader:'uniform vec3 color; void main(){ vec2 c=gl_PointCoord-0.5; float r=dot(c,c); if(r>0.25)discard; gl_FragColor=vec4(color*(1.0-0.9*r),1.0); }'}); }
+  const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  function applyTheme(){ if(!renderer)return;
+    scene.background=new THREE.Color(css('--scene')); mats.soil.color.set(css('--soil')); mats.leaf.color.set(css('--leaf')); mats.rain.color.set(css('--water'));
+    mats.splash.uniforms.color.value.set(css('--splash')); mats.drop.uniforms.color.value.set(css('--water')); mats.dev.color.set(css('--device')); mats.podIn.color.set(css('--device')).multiplyScalar(0.62); mats.string.color.set(css('--muted')); mats.sel.color.set(css('--select')); mats.grid.color.set(css('--ink')); }
+  function buildLeaves(){ if(!renderer)return;
+    if(leafMesh){scene.remove(leafMesh);leafMesh.dispose&&leafMesh.dispose();leafMesh=null;}
+    const ps=sim.patches; if(!ps.length)return; leafMesh=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),mats.leaf,ps.length);
+    const m=new THREE.Matrix4();
+    ps.forEach((q,i)=>{ const a=q.on?2*q.a:0, b=q.on?2*q.b:0; m.set(q.ux*a,q.wx*b,q.nx,q.cx, q.uy*a,q.wy*b,q.ny,q.cy, q.uz*a,q.wz*b,q.nz,q.cz, 0,0,0,1); leafMesh.setMatrixAt(i,m); });
+    leafMesh.castShadow=true; leafMesh.receiveShadow=true; scene.add(leafMesh);
+  }
+  function triMesh(t0,t1,ox,oz,pick){ const T=sim.T, out=[];
+    for(let t=t0;t<t1;t++){ if(pick&&!pick(t))continue; const o=t*3, ax=T.a[o]-ox, ay=T.a[o+1], az=T.a[o+2]-oz;
+      out.push(ax,ay,az, ax+T.e1[o],ay+T.e1[o+1],az+T.e1[o+2], ax+T.e2[o],ay+T.e2[o+1],az+T.e2[o+2]); }
+    if(!out.length)return null; const bg=new THREE.BufferGeometry(); bg.setAttribute('position',new THREE.BufferAttribute(new Float32Array(out),3)); bg.computeVertexNormals(); const me=new THREE.Mesh(bg,mats.dev); me.castShadow=true; me.receiveShadow=true; return me; }
+  let podGeo=null;
+  function podViewGeo(){ if(podGeo||!window.POD_VIEW)return podGeo; const V=window.POD_VIEW, dec=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer;};
+    const iv=new Int16Array(dec(V.v)), pos=new Float32Array(iv.length); for(let i=0;i<iv.length;i++)pos[i]=iv[i]*V.unit;
+    podGeo=new THREE.BufferGeometry(); podGeo.setAttribute('position',new THREE.BufferAttribute(pos,3)); podGeo.setIndex(new THREE.BufferAttribute(new Uint32Array(dec(V.f)),1)); V.g.forEach(g=>podGeo.addGroup(g[0],g[1],g[2])); podGeo.computeVertexNormals(); return podGeo; }
+  function buildDevices(){ if(!renderer)return;
+    if(devGroup)scene.remove(devGroup); devGroup=new THREE.Group();
+    const plate=triMesh(0,sim.T.n,0,0,t=>sim.T.front[t]===4); if(plate)devGroup.add(plate);
+    sim.devices.forEach((d,i)=>{ const g=new THREE.Group(); g.position.set(d.x,0,d.z);
+      const pod=d.kind==='pod', top=(pod?Math.max(0.05,d.h)+0.105:d.h)+(d.roofR>0?d.gap+0.3*d.roofR:0);
+      if(!pod||d.roofR>0){ const stake=new THREE.Mesh(new THREE.CylinderGeometry(0.004,0.004,top,8),mats.dev); stake.position.y=top/2; g.add(stake); }
+      const fine=pod&&podDetail&&podViewGeo(); const m=triMesh(d.tri0,d.tri1,d.x,d.z,pod?(t=>fine?sim.T.part[t]<10:sim.T.part[t]!==12):null); if(m)g.add(m);
+      if(fine){ const pm=new THREE.Mesh(fine,[mats.dev,mats.podIn]); pm.position.y=Math.max(0.05,d.h); pm.rotation.y=(d.yaw||0)*Math.PI/180; pm.castShadow=true; pm.receiveShadow=true; g.add(pm); }
+      if(pod){ const yw=(d.yaw||0)*Math.PI/180, cs=Math.cos(yw), sn=Math.sin(yw), y0=Math.max(0.05,d.h), pts=[], tf=(x,y,z)=>pts.push(cs*x+sn*z,y0+y,-sn*x+cs*z);
+        for(let k=0;k<39;k++){ const x=-0.03825+k*0.0765/38; tf(x,0.011,0.0252); tf(x,0.105,-0.0103); }
+        const lg=new THREE.BufferGeometry(); lg.setAttribute('position',new THREE.BufferAttribute(new Float32Array(pts),3)); g.add(new THREE.LineSegments(lg,mats.string)); }
+      const ring=new THREE.Mesh(new THREE.RingGeometry((pod?Math.max(0.1,d.roofR):Math.max(d.cupR,d.roofR))+0.012,(pod?Math.max(0.1,d.roofR):Math.max(d.cupR,d.roofR))+0.02,40),i===sel?mats.sel:mats.grid); ring.rotation.x=-Math.PI/2; ring.position.y=0.002; g.add(ring);
+      devGroup.add(g); });
+    scene.add(devGroup);
+  }
+  function frameCamera(){ if(!renderer)return; const w=stage.id==='wheat'&&P.nPlants===0;
+    if(w){camera.position.set(1.05,0.75,1.25);controls.target.set(0,0.14,0);} else if(stage.id==='fall'){camera.position.set(0.9,0.6,1.1);controls.target.set(0,0.4,0);} else {camera.position.set(0.6,0.45,0.75);controls.target.set(0,0.15,0);}
+    controls.update(); }
+  if(renderer){
+    renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
+    scene=new THREE.Scene(); camera=new THREE.PerspectiveCamera(38,4/3,0.02,20);
+    controls=new THREE.OrbitControls(camera,cv); controls.enableDamping=true; controls.maxPolarAngle=Math.PI/2-0.03; controls.minDistance=0.2; controls.maxDistance=5;
+    renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap; renderer.outputEncoding=THREE.sRGBEncoding;
+    scene.add(new THREE.HemisphereLight(0xffffff,0x66705f,0.62)); const sun=new THREE.DirectionalLight(0xffffff,0.78); sun.position.set(0.9,2.2,1.1); sun.castShadow=true; sun.shadow.mapSize.set(2048,2048);
+    { const c=sun.shadow.camera; c.left=-0.9;c.right=0.9;c.top=0.9;c.bottom=-0.9;c.near=0.5;c.far=5; sun.shadow.bias=-0.0006; sun.shadow.normalBias=0.004; sun.shadow.radius=3; } scene.add(sun);
+    mats={soil:new THREE.MeshStandardMaterial({roughness:1,metalness:0}),leaf:new THREE.MeshStandardMaterial({side:THREE.DoubleSide,roughness:0.62,metalness:0}),dev:new THREE.MeshStandardMaterial({side:THREE.DoubleSide,roughness:0.5,metalness:0}),podIn:new THREE.MeshStandardMaterial({side:THREE.DoubleSide,roughness:0.42,metalness:0}),
+      sel:new THREE.MeshBasicMaterial({side:THREE.DoubleSide}),grid:new THREE.MeshBasicMaterial({side:THREE.DoubleSide,transparent:true,opacity:0.35}),
+      rain:new THREE.LineBasicMaterial({transparent:true,opacity:0.3}),splash:ballMat(),drop:ballMat(),string:new THREE.LineBasicMaterial()};
+    const soil=new THREE.Mesh(new THREE.PlaneGeometry(1,1),mats.soil); soil.rotation.x=-Math.PI/2; soil.receiveShadow=true; scene.add(soil);
+    const gh=new THREE.GridHelper(1,10,0x000000,0x000000); gh.position.y=0.001; gh.material.transparent=true; gh.material.opacity=0.12; scene.add(gh);
+    rainGeo=new THREE.BufferGeometry(); rainGeo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(14000*6),3)); const rl=new THREE.LineSegments(rainGeo,mats.rain); rl.frustumCulled=false; scene.add(rl);
+    splashGeo=new THREE.BufferGeometry(); splashGeo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(150000*3),3)); splashGeo.setAttribute('size',new THREE.BufferAttribute(new Float32Array(150000),1));
+    dropGeo=new THREE.BufferGeometry(); dropGeo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(14000*3),3)); dropGeo.setAttribute('size',new THREE.BufferAttribute(new Float32Array(14000),1)); const dp=new THREE.Points(dropGeo,mats.drop); dp.frustumCulled=false; scene.add(dp); const sp=new THREE.Points(splashGeo,mats.splash); sp.frustumCulled=false; scene.add(sp);
+    applyTheme(); buildLeaves(); buildDevices(); frameCamera();
+    const mq=window.matchMedia('(prefers-color-scheme: dark)'); if(mq.addEventListener)mq.addEventListener('change',applyTheme);
+    new MutationObserver(applyTheme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+    const fit=()=>{const w=view.clientWidth,h=view.clientHeight; if(!w||!h)return; renderer.setSize(w,h,false); camera.aspect=w/h; camera.updateProjectionMatrix(); uScale.value=renderer.domElement.height/(2*Math.tan(camera.fov*Math.PI/360));};
+    new ResizeObserver(fit).observe(view); fit();
+    let down=null; const ray=new THREE.Raycaster(), plane=new THREE.Plane(new THREE.Vector3(0,1,0),0), hit=new THREE.Vector3();
+    cv.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY,t:performance.now()};});
+    cv.addEventListener('pointerup',e=>{ if(!down||!D()||stage.id!=='wheat')return; const moved=Math.hypot(e.clientX-down.x,e.clientY-down.y), dt=performance.now()-down.t; down=null; if(moved>6||dt>450)return;
+      const r=cv.getBoundingClientRect(); ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:-((e.clientY-r.top)/r.height*2-1)},camera);
+      if(ray.ray.intersectPlane(plane,hit)&&Math.abs(hit.x)<=0.5&&Math.abs(hit.z)<=0.5){ D().x=Math.max(-0.45,Math.min(0.45,Math.round(hit.x*100)/100)); D().z=Math.max(-0.45,Math.min(0.45,Math.round(hit.z*100)/100)); sliders.dX.sync(); sliders.dZ.sync(); changed('devices'); } });
+  }
+  function draw(){
+    const R=sim.R,S=sim.S, a=rainGeo.attributes.position.array, w=P.wind, tau=0.006;
+    for(let i=0,j=0;i<R.n;i++){ const len=Math.max(R.v[i]*tau,0.004); a[j++]=R.x[i];a[j++]=R.y[i];a[j++]=R.z[i]; a[j++]=R.x[i]-(R.k[i]?0:w*tau);a[j++]=R.y[i]+len;a[j++]=R.z[i]; }
+    rainGeo.setDrawRange(0,R.n*2); rainGeo.attributes.position.needsUpdate=true;
+    const dpos=dropGeo.attributes.position.array, dsz=dropGeo.attributes.size.array; for(let i=0,j=0;i<R.n;i++){dpos[j++]=R.x[i];dpos[j++]=R.y[i];dpos[j++]=R.z[i];dsz[i]=R.d[i]*0.001;}
+    dropGeo.setDrawRange(0,R.n); dropGeo.attributes.position.needsUpdate=true; dropGeo.attributes.size.needsUpdate=true;
+    const ssz=splashGeo.attributes.size.array; for(let i=0;i<S.n;i++)ssz[i]=S.d[i]*0.001; splashGeo.attributes.size.needsUpdate=true;
+    const b=splashGeo.attributes.position.array; for(let i=0,j=0;i<S.n;i++){b[j++]=S.x[i];b[j++]=S.y[i];b[j++]=S.z[i];}
+    splashGeo.setDrawRange(0,S.n); splashGeo.attributes.position.needsUpdate=true;
+    controls.update(); renderer.render(scene,camera);
+  }
+  let last=performance.now();
+  function frame(now){
+    const real=Math.min(0.05,(now-last)/1000); last=now;
+    if(playing&&!busy){ let t=real*speed; const n=Math.min(8,Math.max(1,Math.ceil(t/0.003))); const dt=t/n; for(let i=0;i<n;i++)sim.step(dt); renderStats(false); }
+    if(renderer)draw();
+    requestAnimationFrame(frame);
+  }
+  $('blurb').textContent=stage.blurb; drawStages(); drawExps(); showBoxes(); select(sel); drawMag(); derived(); renderStats(true);
+  requestAnimationFrame(frame);
+})();
+</script>
